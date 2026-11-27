@@ -3,7 +3,34 @@
 Accepts events over HTTP, queues them durably, and delivers them to third-party URLs in the
 background with exponential-backoff retries and per-domain rate limiting.
 
-**Live URL:** `https://YOUR-APP.onrender.com` (replace after deploying)
+**Live URL:** https://web3task-swvg.onrender.com
+**Interactive API docs (try endpoints in the browser):** https://web3task-swvg.onrender.com/docs
+**Health check:** https://web3task-swvg.onrender.com/health
+
+## Quick test (30 seconds)
+
+```bash
+BASE=https://web3task-swvg.onrender.com
+
+# 1. Submit a job whose target fails twice, then succeeds
+curl -i -X POST $BASE/api/webhooks/dispatch -H "Content-Type: application/json" -d '{
+  "destinationUrl": "'$BASE'/mock/receiver?mode=flaky&fail_first=2",
+  "eventId": "demo_1",
+  "payload": {"event": "user.signup", "userId": "usr_999"}
+}'
+# -> 202 {"status":"queued","jobId":"job_..."}
+
+# 2. ~10 seconds later, view the result and attempt log
+curl $BASE/api/webhooks/jobs/<jobId>
+# -> "status":"delivered", 3 attempts: 503, 503, 200 (backoff 2s then 4s)
+```
+## Verified on the live deployment
+- `POST /dispatch` returns 202 in milliseconds even when the target takes 10s (`mode=slow`).
+- Flaky target: 2 failures then success, delivered on attempt 3 with 2s/4s backoff.
+- Always-failing target: marked `failed` after 4 attempts (1 try + 3 retries).
+- 400 from the target is treated as permanent and not retried.
+- Invalid input returns 422; re-sending the same `eventId` returns the existing job (idempotent).
+- Rate limiting: a burst to one host is paced (burst of 5, then ~2/sec).
 
 ## Run locally
 
